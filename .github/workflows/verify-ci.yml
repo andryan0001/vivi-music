@@ -1,0 +1,83 @@
+name: Verify Lyrics Fix (Tests, Lint, Debug Build, Bytecode)
+
+on:
+  push:
+    branches:
+      - 'ci/verify-lyrics-fix'
+  workflow_dispatch:
+
+jobs:
+  verify:
+    name: Test, Lint, Build, and Bytecode Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+
+      - name: Set Up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-disabled: true
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Generate debug.keystore
+        run: |
+          mkdir -p ~/.android
+          keytool -genkey -v \
+            -keystore ~/.android/debug.keystore \
+            -storepass android \
+            -alias androiddebugkey \
+            -keypass android \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US"
+
+      - name: Run App Unit Tests
+        run: ./gradlew :app:testUniversalGmsDebugUnitTest --no-configuration-cache --console=plain --warning-mode summary
+
+      - name: Run Android Lint (Universal GMS Debug)
+        run: ./gradlew :app:lintUniversalGmsDebug --no-configuration-cache --console=plain --warning-mode summary
+
+      - name: Check Lint Report for NewApi / removeLast
+        run: |
+          set -euo pipefail
+          ls -la app/build/reports/ || true
+          for report in app/build/reports/lint-results-universalGmsDebug.txt app/build/reports/lint-results-universalGmsDebug.xml; do
+            if [ -f "$report" ]; then
+              echo "=== Checking $report ==="
+              grep -nE 'id="NewApi"|NewApi|removeLast|removeFirst' "$report" || echo "No NewApi/removeLast/removeFirst entries found."
+              if grep -qE 'removeLast|removeFirst' "$report"; then
+                echo "ERROR: Lint report still mentions removeLast/removeFirst!"
+                exit 1
+              fi
+            fi
+          done
+
+      - name: Build Universal GMS Debug APK
+        run: ./gradlew :app:assembleUniversalGmsDebug --no-configuration-cache --console=plain --warning-mode summary
+
+      - name: Verify Compiled Bytecode Has No removeLast Calls
+        run: |
+          set -euo pipefail
+          CLASS_FILES=$(find app/build/tmp/kotlin-classes/universalGmsDebug app/build/intermediates/built_in_kotlinc/universalGmsDebug app/build/intermediates/javac/universalGmsDebug -type f \( -name 'BiniLyricsProvider*.class' -o -name 'LrcRedLyricsProvider*.class' -o -name 'LrcCxLyricsProvider*.class' \) 2>/dev/null || true)
+          if [ -z "$CLASS_FILES" ]; then
+            CLASS_FILES=$(find app/build -type f \( -name 'BiniLyricsProvider*.class' -o -name 'LrcRedLyricsProvider*.class' -o -name 'LrcCxLyricsProvider*.class' \) 2>/dev/null || true)
+          fi
+          echo "Found class files:"
+          echo "$CLASS_FILES"
+          test -n "$CLASS_FILES"
+          for f in $CLASS_FILES; do
+            if javap -c "$f" | grep -nE 'removeLast|removeFirst'; then
+              echo "ERROR: Found forbidden removeLast/removeFirst bytecode call in $f!"
+              exit 1
+            fi
+          done
+          echo "OK: Zero removeLast/removeFirst bytecode calls across all 3 lyrics provider classes."
