@@ -132,7 +132,7 @@ object LrcCxLyricsProvider : LyricsProvider {
         return abs(hitSeconds - durationSeconds) <= 5.0
     }
 
-    private fun parseTtmlToLrc(rawTtml: String): String {
+    internal fun parseTtmlToLrc(rawTtml: String): String {
         val ttml = rawTtml.replace("\uFEFF", "")
         val pRegex = Regex("""<p([^>]*)>(.*?)</p>""", RegexOption.DOT_MATCHES_ALL)
         val tokenRegex = Regex("""(<[^>]+>)|([^<]+)""")

@@ -182,7 +182,7 @@ object LrcRedLyricsProvider : LyricsProvider {
      * Parses Apple Music TTML into LRC format. 
      * Expects <p begin="MM:SS.mmm"> or <p begin="SS.mmm"> pattern.
      */
-    private fun parseTtmlToLrc(rawTtml: String): String {
+    internal fun parseTtmlToLrc(rawTtml: String): String {
         // Strip BOM and clean formatting
         val ttml = rawTtml.replace("\uFEFF", "")
         
