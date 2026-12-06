@@ -193,10 +193,11 @@ object BiniLyricsProvider : LyricsProvider {
 
                 if (tag.isNotEmpty()) {
                     if (tag.startsWith("</")) {
-                        if (bgStack.isNotEmpty()) bgStack.removeLast()
-                        if (skipStack.isNotEmpty()) skipStack.removeLast()
+                        // Avoid List.removeLast() (API 35+ / JDK 21) to prevent NoSuchMethodError on Android <= 14.
+                        if (bgStack.isNotEmpty()) bgStack.removeAt(bgStack.lastIndex)
+                        if (skipStack.isNotEmpty()) skipStack.removeAt(skipStack.lastIndex)
                         if (timeStack.isNotEmpty()) {
-                            timeStack.removeLast()
+                            timeStack.removeAt(timeStack.lastIndex)
                             currentSpanMs = timeStack.lastOrNull()
                         }
                     } else if (tag.startsWith("<span") || tag.startsWith("<s ")) {
